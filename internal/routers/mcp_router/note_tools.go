@@ -493,7 +493,7 @@ func registerNoteTools(srv *mcpsrv.MCPServer, appContainer *app.App, wss *pkgapp
 		mcp.WithDescription("Find and replace text in a note"),
 		mcp.WithString("vault", mcp.Description("Vault name. Omitting this or providing 'default' will use the client-configured default vault.")),
 		mcp.WithString("path", mcp.Required(), mcp.Description("Note path")),
-		mcp.WithString("find", mcp.Required(), mcp.Description("Content to find")),
+		mcp.WithString("find", mcp.Required(), mcp.Description("Content to find. Must not be empty; with regex=true the pattern must not match empty text")),
 		mcp.WithString("replace", mcp.Required(), mcp.Description("Content to replace with")),
 		mcp.WithBoolean("regex", mcp.Description("Use regex matching (default false)")),
 		mcp.WithBoolean("all", mcp.Description("Replace all matches (default true)")),

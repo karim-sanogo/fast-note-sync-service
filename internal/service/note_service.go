@@ -1201,6 +1201,15 @@ func (s *noteService) PrependContent(ctx context.Context, uid int64, params *dto
 // ReplaceContent performs find/replace in a note
 // ReplaceContent 在笔记中执行查找/替换
 func (s *noteService) ReplaceContent(ctx context.Context, uid int64, params *dto.NoteReplaceRequest) (*dto.NoteReplaceResponse, error) {
+	// Reject a find pattern that matches the empty string. strings.ReplaceAll with an
+	// empty old string (and a regex that can match "") inserts the replacement between
+	// every character, which turns a note into megabytes of garbage. The REST route
+	// rejects an empty "find" via binding:"required", the MCP route did not.
+	// 拒绝能匹配空字符串的查找内容：空字符串（或可匹配空串的正则）会在每个字符之间插入替换内容。
+	if err := validateReplaceFind(params.Find, params.Regex); err != nil {
+		return nil, err
+	}
+
 	vaultID, err := s.vaultService.MustGetID(ctx, uid, params.Vault)
 	if err != nil {
 		return nil, err
@@ -1232,6 +1241,14 @@ func (s *noteService) ReplaceContent(ctx context.Context, uid int64, params *dto
 
 		matches := re.FindAllStringIndex(note.Content, -1)
 		matchCount = len(matches)
+		// A zero-width match (e.g. \b) would insert the replacement without removing
+		// anything, possibly at thousands of positions. Reject it.
+		// 零宽匹配（如 \b）会在大量位置插入替换内容，拒绝。
+		for _, m := range matches {
+			if m[0] == m[1] {
+				return nil, code.ErrorInvalidParams.WithDetails("find regex must not produce empty matches")
+			}
+		}
 
 		if params.All {
 			newContent = re.ReplaceAllString(note.Content, params.Replace)
@@ -1475,3 +1492,21 @@ func (s *noteService) CleanDuplicateNotesAll(ctx context.Context) error {
 // Ensure noteService implements NoteService interface
 // 确保 noteService 实现了 NoteService interface
 var _ NoteService = (*noteService)(nil)
+
+// validateReplaceFind rejects find patterns that match the empty string.
+// validateReplaceFind 拒绝可匹配空字符串的查找内容。
+func validateReplaceFind(find string, isRegex bool) error {
+	if find == "" {
+		return code.ErrorInvalidParams.WithDetails("find must not be empty")
+	}
+	if isRegex {
+		re, err := regexp.Compile(find)
+		if err != nil {
+			return code.ErrorInvalidRegex.WithDetails(err.Error())
+		}
+		if re.MatchString("") {
+			return code.ErrorInvalidParams.WithDetails("find regex must not match the empty string")
+		}
+	}
+	return nil
+}
